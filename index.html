@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8eaf1"><title>My Shared Budget</title>
+<style>
+:root{--ink:#352630;--muted:#806d78;--pink:#d98bab;--deep:#a94e78;--green:#268466;--red:#c35d69;--line:#f0dfe8}
+*{box-sizing:border-box}body{margin:0;padding:22px 13px;background:linear-gradient(145deg,#fff8fb,#f4edf8);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+main{max-width:780px;margin:auto}.head,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.head{margin-bottom:15px}h1{font-size:25px;margin:0}h2{font-size:18px;margin:0 0 12px}.sub,.hint{font-size:12px;color:var(--muted);line-height:1.5}.pill{font-size:11px;font-weight:750;padding:7px 11px;border-radius:99px;background:#f7e4ed;color:var(--deep)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.stat,.card{background:white;border:1px solid var(--line);border-radius:17px;padding:15px;box-shadow:0 5px 18px #75405b0b}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{display:block;font-size:21px;margin-top:5px;overflow-wrap:anywhere}.card{margin-top:12px}.muted{color:var(--muted)}.green{color:var(--green)}.red{color:var(--red)}.bar{height:9px;background:#f1e8ed;border-radius:99px;overflow:hidden;margin:9px 0}.bar span{display:block;height:100%;background:var(--pink);border-radius:99px}.item{padding:12px 0;border-bottom:1px solid #f3eaf0}.item:last-child{border:0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}input{width:100%;padding:11px;border:1px solid #eadce4;border-radius:10px;background:white;color:var(--ink);font:inherit}button{border:0;border-radius:11px;padding:11px 13px;font-size:13px;font-weight:700;background:var(--deep);color:white;cursor:pointer}button.secondary{background:#f6e8ef;color:var(--deep)}button.danger{background:#fff0f1;color:#a94452}button:disabled{opacity:.5}.buttons{display:flex;gap:8px;flex-wrap:wrap}.goal{background:#fff8fb;border:1px solid var(--line);border-radius:13px;padding:13px}.hidden{display:none!important}.status{font-size:12px;color:var(--muted);margin-top:8px}.foot{text-align:center;padding:18px 8px;color:var(--muted);font-size:11px}.catgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.catgrid>div{min-width:0}
+@media(min-width:600px){body{padding:34px 18px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body><main>
+<header class="head"><div><h1>My Shared Budget 💗</h1><div class="sub">Live monthly budget • MVR</div></div><span class="pill" id="modePill">VIEWER</span></header>
+<div class="card hidden" id="setupNotice"><h2>One-time setup needed</h2><p class="hint">Firebase is configured. Publish this page on GitHub Pages to share your live budget.</p></div>
+<section class="grid">
+ <div class="stat"><small>Monthly income</small><strong id="salaryView">—</strong></div>
+ <div class="stat"><small>Planned expenses</small><strong id="plannedView">—</strong></div>
+ <div class="stat"><small>Spent so far</small><strong id="spentView">—</strong></div>
+ <div class="stat"><small>Remaining vs income</small><strong id="balanceView">—</strong></div>
+</section>
+<section class="card"><div class="row"><h2>📊 Budget status</h2><b id="percentView">—</b></div><div class="bar"><span id="budgetBar" style="width:0%"></span></div><p class="hint" id="budgetNote">Waiting for shared budget…</p></section>
+<section class="card"><h2>🧾 Expenses & category balances</h2><div id="expenseView" class="hint">Waiting for budget data…</div><div class="row" style="padding-top:12px"><b>Total planned</b><b id="totalView">—</b></div></section>
+<section class="card"><div class="row"><h2>📅 Today's spending</h2><b id="todayTotalView">MVR 0</b></div><div id="todayExpenseView" class="hint">No expenses recorded today.</div></section>
+<section class="card" id="quickExpenseCard"><h2>➕ Add an expense</h2><p class="hint">Enter only the new amount. It will be added to the category's existing spending automatically.</p><label for="quickCategory">Category</label><select id="quickCategory" style="width:100%;padding:11px;border:1px solid #eadce4;border-radius:10px;background:white;color:var(--ink);font:inherit"></select><div class="fields"><div><label for="quickAmount">Amount spent (MVR)</label><input id="quickAmount" type="number" min="0.01" step="0.01" placeholder="e.g. 50"></div><div><label for="quickNote">Note (optional)</label><input id="quickNote" type="text" placeholder="e.g. lunch"></div></div><div class="buttons" style="margin-top:12px"><button id="addExpenseBtn" disabled>Add expense</button></div><div class="status" id="quickExpenseStatus">Admin login required to record spending.</div></section>
+<section class="card"><h2>🏍️ Savings goal</h2><div class="goal"><div class="row"><b id="goalNameView">Bike fund</b><b id="goalTargetView">—</b></div><div class="bar"><span id="savingBar" style="width:0%"></span></div><div class="row hint"><span id="savedView">Saved: —</span><span id="leftGoalView">—</span></div></div></section>
+<section class="card"><h2>💸 Expected refund</h2><div class="row"><span class="muted">Expected</span><b id="refundExpectedView">—</b></div><div class="row" style="margin-top:8px"><span class="muted">Received</span><b id="refundReceivedView">—</b></div><div class="row" style="margin-top:8px"><span class="muted">Still pending</span><b id="refundPendingView">—</b></div></section>
+<section class="card" id="loginCard"><h2>🔐 Admin login</h2><p class="hint">Sign in to manage categories, budgets and spending. Friends can view without signing in.</p><label for="email">Admin email</label><input id="email" type="email" autocomplete="username" placeholder="Your email"><label for="password" style="margin-top:9px">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password"><div class="buttons" style="margin-top:12px"><button id="loginBtn">Log in</button><button class="secondary" id="logoutBtn" disabled>Log out</button></div><div class="status" id="authStatus">Admin sign-in is available after Firebase setup.</div></section>
+<section class="card hidden" id="adminCard">
+ <div class="row"><h2>✏️ Admin editor</h2><span class="pill">ADMIN</span></div>
+ <p class="hint">You can add or remove categories, set planned budgets, and record spending whenever you make a purchase. Press Save changes to publish updates.</p>
+ <label for="salaryEdit">Monthly salary (MVR)</label><input id="salaryEdit" type="number" min="0" step="0.01">
+ <h2 style="margin-top:18px">Expense categories</h2><div id="expenseEditor"></div>
+ <div class="buttons" style="margin-top:12px"><button class="secondary" id="addCategoryBtn">＋ Add category</button></div>
+ <h2 style="margin-top:20px">Savings goal</h2><div class="fields"><div><label for="goalNameEdit">Goal name</label><input id="goalNameEdit"></div><div><label for="goalTargetEdit">Target (MVR)</label><input id="goalTargetEdit" type="number" min="0"></div><div><label for="goalSavedEdit">Saved (MVR)</label><input id="goalSavedEdit" type="number" min="0"></div></div>
+ <h2 style="margin-top:18px">Refund tracker</h2><div class="fields"><div><label for="refundExpectedEdit">Expected (MVR)</label><input id="refundExpectedEdit" type="number" min="0"></div><div><label for="refundReceivedEdit">Received (MVR)</label><input id="refundReceivedEdit" type="number" min="0"></div></div>
+ <div class="buttons" style="margin-top:15px"><button id="saveBtn">Save changes</button><button class="secondary" id="seedBtn">Load starter budget</button></div><div class="status" id="saveStatus"></div>
+</section>
+<div class="foot">Shared budget • Your friend's view updates when you save</div>
+</main>
+<script>
+// Keep the same Firebase project/config and database rules from your first live version.
+const firebaseConfig = {
+ apiKey:"AIzaSyAdo6BFyODLtjOzR1MSc6kPKA2hVCtrt8Y",
+ authDomain:"budget-e375a.firebaseapp.com",
+ databaseURL:"https://budget-e375a-default-rtdb.asia-southeast1.firebasedatabase.app",
+ projectId:"budget-e375a",
+ storageBucket:"budget-e375a.firebasestorage.app",
+ messagingSenderId:"824221097668",
+ appId:"1:824221097668:web:feb6e0737070051059b391"
+};
+const DEFAULT_BUDGET={salary:16570,expenses:[
+{name:"Rent",budget:2500,spent:0},{name:"Debt repayment",budget:1800,spent:0},
+{name:"Girlfriend / dates",budget:2000,spent:0},{name:"Internet",budget:380,spent:0},
+{name:"Driving school",budget:2100,spent:0},{name:"Club expense",budget:150,spent:0},
+{name:"Personal finance",budget:1000,spent:0},{name:"Bike instalment",budget:10800,spent:0}
+],savings:{name:"Bike fund",target:10800,saved:0},refund:{expected:14000,received:0},transactions:[]};
+const $=id=>document.getElementById(id),money=n=>"MVR "+Number(n||0).toLocaleString("en-US",{maximumFractionDigits:2});
+let db=null,auth=null,currentBudget=null,isAdmin=false;
+function say(id,msg){$(id).textContent=msg}
+function render(data){
+ if(!data)return;currentBudget=data;
+ const ex=Array.isArray(data.expenses)?data.expenses:[],salary=Number(data.salary)||0,planned=ex.reduce((s,x)=>s+(Number(x.budget)||0),0),spent=ex.reduce((s,x)=>s+(Number(x.spent)||0),0),balance=salary-planned;
+ $("salaryView").textContent=money(salary);$("plannedView").textContent=money(planned);$("spentView").textContent=money(spent);$("balanceView").textContent=money(balance);$("balanceView").className=balance<0?"red":"green";
+ $("totalView").textContent=money(planned);$("percentView").textContent=(salary?Math.round(planned/salary*100):0)+"%";$("budgetBar").style.width=(salary?Math.min(100,planned/salary*100):0)+"%";$("budgetBar").style.background=balance<0?"var(--red)":"var(--pink)";
+ say("budgetNote",balance<0?"Planned expenses exceed income by "+money(-balance)+".":"You have "+money(balance)+" left after planned expenses.");
+ const host=$("expenseView");host.innerHTML="";
+ const today=localDateKey(),todayByCat={};
+ getTransactions(data).filter(t=>t.date===today).forEach(t=>{const k=t.category||"Other";todayByCat[k]=(todayByCat[k]||0)+(Number(t.amount)||0)});
+ ex.forEach(x=>{const row=document.createElement("div");row.className="item";const top=document.createElement("div");top.className="row";const n=document.createElement("b");n.textContent=x.name||"Expense";const v=document.createElement("b");v.textContent="Budget: "+money(x.budget);top.append(n,v);const sub=document.createElement("div");sub.className="row hint";const a=document.createElement("span");a.textContent="Spent total: "+money(x.spent);const b=document.createElement("span");b.textContent="Remaining: "+money((Number(x.budget)||0)-(Number(x.spent)||0));sub.append(a,b);const daily=document.createElement("div");daily.className="hint";daily.style.marginTop="5px";daily.textContent="Spent today: "+money(todayByCat[x.name||"Expense"]||0);row.append(top,sub,daily);host.append(row)});
+ const s=data.savings||{};say("goalNameView",s.name||"Savings goal");say("goalTargetView",money(s.target));say("savedView","Saved: "+money(s.saved));say("leftGoalView",money(Math.max(0,(Number(s.target)||0)-(Number(s.saved)||0)))+" to go");$("savingBar").style.width=(Number(s.target)>0?Math.min(100,(Number(s.saved)||0)/Number(s.target)*100):0)+"%";
+ const r=data.refund||{};say("refundExpectedView",money(r.expected));say("refundReceivedView",money(r.received));say("refundPendingView",money(Math.max(0,(Number(r.expected)||0)-(Number(r.received)||0))));
+ if(isAdmin)fillEditor(data);
+}
+function fillEditor(data){
+ $("salaryEdit").value=data.salary??0;$("goalNameEdit").value=data.savings?.name||"Bike fund";$("goalTargetEdit").value=data.savings?.target??0;$("goalSavedEdit").value=data.savings?.saved??0;$("refundExpectedEdit").value=data.refund?.expected??0;$("refundReceivedEdit").value=data.refund?.received??0;
+ const host=$("expenseEditor");host.innerHTML="";
+ (data.expenses||[]).forEach((x,i)=>{
+  const wrap=document.createElement("div");wrap.className="item";
+  const top=document.createElement("div");top.className="row";
+  const title=document.createElement("b");title.textContent=x.name||"Category";
+  const del=document.createElement("button");del.className="danger";del.type="button";del.textContent="Delete";del.addEventListener("click",()=>{if(confirm('Delete "'+(x.name||"this category")+'"?')){currentBudget.expenses.splice(i,1);fillEditor(currentBudget);say("saveStatus","Category removed from editor. Press Save changes to publish the deletion.")}});
+  top.append(title,del);
+  const fields=document.createElement("div");fields.className="fields catgrid";
+  [["Category name","name","text"],["Planned budget (MVR)","budget","number"],["Total spent so far (MVR)","spent","number"]].forEach(([label,key,type])=>{
+   const box=document.createElement("div"),lab=document.createElement("label"),input=document.createElement("input");lab.textContent=label;input.type=type;if(type==="number"){input.min="0";input.step="0.01"}input.dataset.index=i;input.dataset.field=key;input.className="expense-input";input.value=x[key]??"";box.append(lab,input);fields.append(box)
+  });
+  wrap.append(top,fields);host.append(wrap)
+ });
+}
+function readEditor(){
+ const updated=JSON.parse(JSON.stringify(currentBudget||DEFAULT_BUDGET));updated.salary=Math.max(0,Number($("salaryEdit").value)||0);
+ document.querySelectorAll(".expense-input").forEach(input=>{const i=Number(input.dataset.index),key=input.dataset.field;if(updated.expenses[i])updated.expenses[i][key]=key==="name"?input.value.trim()||"Unnamed category":Math.max(0,Number(input.value)||0)});
+ updated.expenses=updated.expenses.filter(x=>x.name);
+ updated.savings={name:$("goalNameEdit").value.trim()||"Savings goal",target:Math.max(0,Number($("goalTargetEdit").value)||0),saved:Math.max(0,Number($("goalSavedEdit").value)||0)};
+ updated.refund={expected:Math.max(0,Number($("refundExpectedEdit").value)||0),received:Math.max(0,Number($("refundReceivedEdit").value)||0)};
+ return updated;
+}
+function localDateKey(d=new Date()){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function getTransactions(data){return Array.isArray(data.transactions)?data.transactions:[]}
+function renderDaily(data){
+ const today=localDateKey(),tx=getTransactions(data).filter(t=>t.date===today);
+ const total=tx.reduce((s,t)=>s+(Number(t.amount)||0),0);say("todayTotalView",money(total));
+ const host=$("todayExpenseView");host.innerHTML="";
+ if(!tx.length){host.textContent="No expenses recorded today.";return}
+ const byCat={};tx.forEach(t=>{const k=t.category||"Other";byCat[k]=(byCat[k]||0)+(Number(t.amount)||0)});
+ Object.entries(byCat).forEach(([name,amount])=>{const row=document.createElement("div");row.className="row item";const n=document.createElement("span");n.textContent=name;const v=document.createElement("b");v.textContent=money(amount);row.append(n,v);host.append(row)});
+}
+function refreshQuickCategory(data){
+ const select=$("quickCategory"),previous=select.value;select.innerHTML="";
+ (data.expenses||[]).forEach((x,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=x.name||"Expense";select.append(o)});
+ if(previous!==""&&Number(previous)<select.options.length)select.value=previous;
+ $("addExpenseBtn").disabled=!isAdmin||!select.options.length;
+}
+async function addQuickExpense(){
+ if(!isAdmin||!db||!currentBudget)return;
+ const amount=Number($("quickAmount").value),idx=Number($("quickCategory").value);
+ if(!Number.isFinite(amount)||amount<=0){say("quickExpenseStatus","Enter an amount greater than zero.");return}
+ if(!Number.isInteger(idx)||!currentBudget.expenses?.[idx]){say("quickExpenseStatus","Choose a category first.");return}
+ const data=JSON.parse(JSON.stringify(currentBudget)),category=data.expenses[idx].name||"Expense";
+ data.expenses[idx].spent=(Number(data.expenses[idx].spent)||0)+amount;
+ data.transactions=Array.isArray(data.transactions)?data.transactions:[];
+ data.transactions.push({amount,date:localDateKey(),category,note:$("quickNote").value.trim(),createdAt:Date.now()});
+ say("quickExpenseStatus","Adding expense…");
+ try{await db.ref("sharedBudget").set(data);$("quickAmount").value="";$("quickNote").value="";render(data);fillEditor(data);refreshQuickCategory(data);say("quickExpenseStatus",money(amount)+" added to "+category+".");}
+ catch(e){say("quickExpenseStatus","Could not save: "+e.message)}
+}
+
+function start(){
+ if(firebaseConfig.apiKey.includes("PASTE_")){say("authStatus","Paste your Firebase config into this file first.");return}
+ try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.database();$("setupNotice").classList.add("hidden");
+ db.ref("sharedBudget").on("value",snap=>{if(snap.exists())render(snap.val());else say("budgetNote","No shared budget yet. Admin can load starter budget.")},e=>say("budgetNote","Database error: "+e.message));
+ auth.onAuthStateChanged(user=>{isAdmin=!!user;$("adminCard").classList.toggle("hidden",!isAdmin);$("loginBtn").disabled=!!user;$("logoutBtn").disabled=!user;$("modePill").textContent=isAdmin?"ADMIN":"VIEWER";$("addExpenseBtn").disabled=!isAdmin;say("authStatus",user?"Signed in as "+user.email:"Viewer mode. Sign in only as the budget owner.");if(user&&currentBudget)fillEditor(currentBudget)});
+ }catch(e){say("authStatus","Firebase setup error: "+e.message)}
+}
+$("loginBtn").addEventListener("click",async()=>{try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value);$("password").value=""}catch(e){say("authStatus","Login failed: "+e.message)}});
+$("logoutBtn").addEventListener("click",()=>auth.signOut());
+$("addExpenseBtn").addEventListener("click",addQuickExpense);
+$("addCategoryBtn").addEventListener("click",()=>{if(!isAdmin)return;currentBudget=currentBudget||JSON.parse(JSON.stringify(DEFAULT_BUDGET));currentBudget.expenses=currentBudget.expenses||[];currentBudget.expenses.push({name:"New category",budget:0,spent:0});fillEditor(currentBudget);say("saveStatus","New category added. Edit its name and budget, then Save changes.")});
+$("saveBtn").addEventListener("click",async()=>{if(!isAdmin||!db)return;say("saveStatus","Saving…");try{const data=readEditor();await db.ref("sharedBudget").set(data);render(data);say("saveStatus","Saved! Your friend's dashboard updates automatically.")}catch(e){say("saveStatus","Save failed: "+e.message)}});
+$("seedBtn").addEventListener("click",()=>{if(!isAdmin)return;currentBudget=JSON.parse(JSON.stringify(DEFAULT_BUDGET));fillEditor(currentBudget);say("saveStatus","Starter amounts loaded. Press Save changes to publish.")});
+start();
+</script></body></html>
